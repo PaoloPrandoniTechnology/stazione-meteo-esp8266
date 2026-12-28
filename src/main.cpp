@@ -1196,7 +1196,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
   function beaufortOf(ms){for(let i=0;i<BEAUFORT.length;i++)if(ms<BEAUFORT[i][0])return i;return BEAUFORT.length-1}
   function roseOf(deg,arr){const step=360/arr.length;const h=step/2;let a=((deg%360)+360)%360;a=(a+h)%360;return arr[Math.floor(a/step)]}
   function dewPointC(tc,rh){const a=17.27,b=237.7;const alpha=a*tc/(b+tc)+Math.log(clamp(rh,.01,100)/100);return(b*alpha)/(a-alpha)}
-  function absHumidity(tc,rh){const T=cToK(tc);const es=6.112*Math.exp(17.67*tc/(tc+243.5));const ea=es*(rh/100);return 0.21667*(ea*100)/T*1000}
+  function absHumidity(tc,rh){const T=cToK(tc);const es=6.112*Math.exp(17.67*tc/(tc+243.5));const ea=es*(rh/100);return 216.67*ea/T}
   function heatIndexC(tc,rh){const T=cToF(tc),R=clamp(rh,0,100);let HI=0.5*(T+61+((T-68)*1.2)+(R*0.094));if(HI>=80)HI=-42.379+2.04901523*T+10.14333127*R-0.22475541*T*R-6.83783e-3*T*T-5.481717e-2*R*R+1.22874e-3*T*T*R+8.5282e-4*T*R*R-1.99e-6*T*T*R*R;return(HI-32)*5/9}
   function windChillC(tc,vKmh){if(tc>10||vKmh<4.8)return tc;const v16=Math.pow(vKmh,0.16);return 13.12+0.6215*tc-11.37*v16+0.3965*tc*v16}
   function apparentTempC(tc,vKmh,rh){let base=tc;if(vKmh>=4.8&&tc<=10)base=windChillC(tc,vKmh);else if(tc>=20&&rh>=40)base=heatIndexC(tc,rh);return base}
@@ -3424,8 +3424,7 @@ static float absHumidityGm3(float tc, float rh)
     float T = cToK(tc);
     float es = 6.112f * expf(17.67f * tc / (tc + 243.5f));
     float ea = es * (rh / 100.0f);
-    float rho_v = 0.21667f * (ea * 100.0f) / T;
-    return rho_v * 1000.0f;
+    return 216.67f * ea / T;   // ea in hPa -> g/m3
 }
 
 static float heatIndexC(float tc, float rh)
