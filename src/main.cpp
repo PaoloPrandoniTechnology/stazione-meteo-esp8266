@@ -3807,10 +3807,10 @@ static float ltr390_integMs(uint8_t resId)
 //   lux = (0.6 * als_raw) / (gain * (integMs / 100))
 //   WF (Window Factor) opzionale se installato dietro vetro:
 //     lux = lux * wfac (wfac >= 1.0; 1.0 default nessun vetro)
-static float ltr390_calcLux(uint32_t als_raw, float gain, float integMs)
+static float ltr390_calcLux(float als_raw, float gain, float integMs)
 {
     if (!isfinite(gain) || !isfinite(integMs) || gain <= 0.0f || integMs <= 0.0f) return NAN;
-    float a = (float)als_raw;
+    float a = als_raw;
     float wf = gain * (integMs / 100.0f);
     if (wf <= 0.0f) return 0.0f;
     float lux = (0.6f * a) / wf;
@@ -3821,16 +3821,32 @@ static float ltr390_calcLux(uint32_t als_raw, float gain, float integMs)
 
 // Formula UV Index (datasheet LTR-390UV, come ESPHome): 2300 conteggi/UVI a 18x e 20 bit = 400ms
 //   UVI = (UV_raw * (18/gain) * (400/integ)) / 2300
-static float ltr390_calcUVI(uint32_t uvRaw, float gain, float integMs)
+static float ltr390_calcUVI(float uvRaw, float gain, float integMs)
 {
     if (!isfinite(gain) || !isfinite(integMs) || gain <= 0.0f || integMs <= 0.0f) return NAN;
-    float raw = (float)uvRaw;
+    float raw = uvRaw;
     float norm = raw * (18.0f / gain) * (400.0f / integMs);
     float uvi = norm / LTR390_UVI_SENSITIVITY;
     if (!isfinite(uvi)) return 0.0f;
     if (uvi < 0.0f) uvi = 0.0f;
     return uvi;
 }
+
+// Integrazione lunga: il chip si ferma a 20 bit/400 ms, quindi si media qui su LTR390_AVG_N misure (circa 2 minuti).
+// Somma intera su finestra scorrevole: 128 * 2^20 sta in 32 bit, nessuna deriva.
+#define LTR390_AVG_N 128
+struct Ltr390Media {
+    uint32_t v[LTR390_AVG_N];
+    uint32_t somma;
+    uint8_t  n, i;
+    void azzera() { somma = 0; n = i = 0; }
+    void aggiungi(uint32_t x) {
+        if (n == LTR390_AVG_N) somma -= v[i]; else n++;
+        v[i] = x; somma += x;
+        i = (uint8_t)((i + 1) % LTR390_AVG_N);
+    }
+    float media() const { return n ? (float)somma / n : 0.0f; }
+};
 
 static const char* ltr390_uvLevelStr(float uvi)
 {
@@ -7676,15 +7692,17 @@ void loop()
             uint8_t gid = 0, rid = 0;
             bool als_new = false, uv_new = false;
             if (ltr390_read(&als, &uv, &gid, &rid, &als_new, &uv_new)) {
-                if (als_new) last_ltr_als_raw = als;
-                if (uv_new)  last_ltr_uv_raw  = uv;
+                static Ltr390Media media_als, media_uv;
+                if (gid != last_ltr_gainid || rid != last_ltr_resid) { media_als.azzera(); media_uv.azzera(); }
+                if (als_new) { last_ltr_als_raw = als; media_als.aggiungi(als); }
+                if (uv_new)  { last_ltr_uv_raw  = uv;  media_uv.aggiungi(uv); }
                 // Refresh config id sempre (non cambiano spesso ma leggiamoli)
                 last_ltr_gainid = gid;
                 last_ltr_resid  = rid;
                 float g   = ltr390_gainFactor(gid);
                 float ims = ltr390_integMs(rid);
-                last_ltr_lux = ltr390_calcLux(last_ltr_als_raw, g, ims);
-                last_ltr_uvi = ltr390_calcUVI(last_ltr_uv_raw,  g, ims);
+                last_ltr_lux = ltr390_calcLux(media_als.media(), g, ims);
+                last_ltr_uvi = ltr390_calcUVI(media_uv.media(),  g, ims);
             }
         }
 
