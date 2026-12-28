@@ -7019,6 +7019,7 @@ void setup()
     // [REGOLA OTA #3] Wi-Fi + OTA + HTTP PRIMA di I2C/sensori: un sensore guasto non deve impedire l'OTA.
     //   (Tentativo a 100 kHz falliva sul BME280; ritentato con bus a 50 kHz, vedi I2C_CLOCK_HZ.)
     netStartSTAorAP();
+    configTime("CET-1CEST,M3.5.0,M10.5.0/3", "pool.ntp.org");   // senza ora "Pioggia oggi" non si azzera a mezzanotte
     supervisor_wdtFeed();
 
     ota_mdns_arduino_begin();
@@ -7825,7 +7826,7 @@ void loop()
             interrupts();
         }
         static float    s_mmPerTick_cache = NAN;
-        static uint32_t s_rain_ticks_snap = 0;
+        static uint32_t s_rain_ticks_snap = rain_ticks_copy;   // al boot parte dal conteggio ripristinato: non sono scatti nuovi
         static uint32_t s_rain_prev_tick_ms = 0;       // timestamp tick PRECEDENTE (per rate inter-tick)
         static uint32_t s_rain_today_first_ms = 0;     // timestamp PRIMO tick OGGI corrente (per tick #1 formula 1800s)
         static float    s_rain_rate_inst = NAN;        // intensità istantanea (NO EMA) — aggiornata AD OGNI TICK
@@ -7903,10 +7904,10 @@ void loop()
         if (rain_lastms_copy != 0) {
             if (now >= rain_lastms_copy) rain_age_s = (now - rain_lastms_copy) / 1000u;
         }
-        // Rain rate: dopo 10 min senza tick -> dimezza, dopo 30 min -> 0 mm/h (pioggia finita)
-        if (actual_ticks > 0 && isfinite(s_rain_rate_inst)) {
-            if (rain_age_s > 600u)  s_rain_rate_inst *= 0.5f;
-            if (rain_age_s > 1800u) s_rain_rate_inst  = 0.0f;
+        // Rain rate: senza nuovi tick non puo' superare 1 tick / tempo trascorso; dopo 30 min -> 0 mm/h (pioggia finita)
+        if (rain_age_s > 0 && isfinite(s_rain_rate_inst)) {
+            s_rain_rate_inst = (rain_age_s > 1800u) ? 0.0f
+                             : fminf(s_rain_rate_inst, s_mmPerTick_cache * 3600.0f / (float)rain_age_s);
         }
         // --- Contatori finali con OFFSET ---
         // Pioggia TOTALE (reset via MQTT cmd rain_reset da Home Assistant):

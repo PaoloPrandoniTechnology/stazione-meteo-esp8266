@@ -314,6 +314,8 @@ Se dopo 3 minuti la stazione non torna online, riprogrammala via cavo USB.
 | Upload interrotto o lento | In `platformio.ini` abbassa `upload_speed` da `921600` a `115200`. |
 | Non si collega al Wi-Fi | Verifica che la rete sia a **2,4 GHz** e la password corretta; collegati alla rete di emergenza `MeteoESP-Config` → `http://192.168.4.1/`. |
 | Un sensore mostra `NC` | Controlla alimentazione 3,3 V, SDA/SCL non invertiti e i pull-up. L'endpoint `/api/i2cdiag` mostra quali indirizzi rispondono sul bus. |
+| Nessun sensore I²C risponde | Un modulo guasto può mettere in contatto SDA e SCL e zittire tutto il bus: staccali uno alla volta e riprova con `/api/i2cdiag`. |
+| "Pioggia oggi" non si azzera a mezzanotte | La stazione prende l'ora da Internet (`pool.ntp.org`, fuso italiano): deve poter uscire dalla rete di casa. |
 | La dashboard non si aggiorna (pallino rosso) | Il browser deve raggiungere anche la **porta 81**; alcune reti "ospiti" o VPN la bloccano. |
 | Home Assistant non mostra il dispositivo | Controlla indirizzo, utente e password del broker; nel monitor seriale cerca i messaggi `MQTT`. |
 | La direzione del vento "salta" | Il magnete dell'AS5600 deve essere centrato e a 1–3 mm dal chip; prova il preset filtro *Bilanciato* o *Forte*. |
