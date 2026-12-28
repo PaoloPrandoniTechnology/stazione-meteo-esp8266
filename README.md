@@ -41,7 +41,7 @@ Il firmware si aggiorna anche **via Wi-Fi (OTA)**: dopo la prima programmazione 
 | Velocità del vento (m/s, km/h, scala Beaufort), raffica massima 10 min | Sensore Hall **A3144** + magnete sull'anemometro | Raggio coppette e fattore di calibrazione configurabili |
 | Temperatura e umidità (principale) | **SHT31-D** (I²C `0x44`) | Riscaldatore anti-condensa automatico (si accende sopra il 98% di umidità) |
 | Pressione atmosferica, temperatura e umidità del modulo | **BME280** (I²C `0x76` o `0x77`) | Pressione riportata al livello del mare impostando l'altitudine |
-| Luce (lux), indice UV | **LTR390** (I²C `0x53`) | Guadagno e risoluzione configurabili |
+| Luce (lux), indice UV | **LTR390** (I²C `0x53`) | Tarato in fabbrica (±25%). Guadagno e risoluzione configurabili; di serie 1x e 20 bit, per reggere il sole pieno. Prova di salute: a parità di luce i conteggi (`/api/i2cdiag`) devono crescere col guadagno, altrimenti il chip è guasto |
 | Pioggia (mm oggi, mm totali, intensità mm/h, classe WMO) | Pluviometro a **bascula** con sensore Hall | Il totale viene salvato in memoria e sopravvive ai riavvii |
 
 Grandezze **calcolate** dal firmware: punto di rugiada, punto di brina, temperatura di bulbo umido, VPD, umidità assoluta, heat index, humidex, wind chill, temperatura percepita.

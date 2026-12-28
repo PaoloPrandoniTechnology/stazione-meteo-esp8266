@@ -247,38 +247,37 @@ extern "C" {
 #define LTR390_REG_UVS_DATA_MSB 0x11
 #define LTR390_REG_UVS_DATA_XTB 0x12
 // MAIN_CTRL comandi (Datasheet sez. 6.1 + AUTO-DETECT clone/chip vario):
-//   bit3=UVS_Mode, bit2=RESERVED (sul clone/chip utente DEVE essere 1=ON per abilitare
-//                                 il latch di MAIN_CTRL; con 0 il write non attecchisce;
-//                                 AUTO-DETECT prova tutte le combinazioni).
+//   bit3=UVS_Mode, bit2=riservato: resta 0. Con bit2=1 il chip entra in un modo non documentato
+//   in cui i conteggi non seguono piu' il guadagno e i lux escono molto piu' alti del vero.
 //   bit1=ALS/UVS_Enable. ALS e UVS sono mutuamente esclusivi, switch modale.
 #define LTR390_MODE_STANDBY     0x00
 #define LTR390_SW_RESET         0x10  // bit4 SW Reset (write 1 self-cleared after ~5ms)
 // Modalità attive = VARIABILI (sovrascrivibili dall'auto-detect, non più hardcoded)
 // Default (pattern già verificato funzionante sul chip utente PRE-AUDIT):
-static uint8_t g_ltr390_mode_als_active = 0x06;  // bit2=1 + bit1=1 + ALS (default)
-static uint8_t g_ltr390_mode_uvs_active = 0x0E;  // bit3=1 + bit2=1 + bit1=1 (default)
+static uint8_t g_ltr390_mode_als_active = 0x02;  // enable + ALS (come Adafruit ed ESPHome)
+static uint8_t g_ltr390_mode_uvs_active = 0x0A;  // enable + UVS
 // Timestamp boot LTR390 per auto-recovery
 static unsigned long g_ltr390_boot_ts = 0;
 // Contatore auto-recovery strong
 static uint32_t      g_ltr390_recovery_count = 0;
 // MAIN_STATUS flag:
-#define LTR390_ST_ALS_DRDY      0x04  // bit2 = ALS data ready
-#define LTR390_ST_UVS_DRDY      0x08  // bit3 = UVS data ready
+#define LTR390_ST_ALS_DRDY      0x08  // bit3 = dato nuovo, lo stesso per ALS e UVS
+#define LTR390_ST_UVS_DRDY      0x08
 
 // ============================================================================
 // Parametri LTR390 (I2C 0x53) - CONFIGURABILI / AUTO-DETECT
 //   Gain  : 0=1x 1=3x 2=6x 3=9x 4=18x  (3x default buono indoor+outdoor)
 //   Res/It: 0=20bit/400ms 1=19bit/200ms 2=18bit/100ms 3=17bit/50ms
-//           4=16bit/25ms  5=16bit/25ms  6=17bit/50ms  7=18bit/100ms
+//           4=16bit/25ms  5=13bit/12,5ms  6 e 7 riservati
 //           (2=100ms + 18bit coerente col BME280)
 //   Rate  : misurazione ripetuta 0=25ms..6=2000ms (3=100ms default)
 // ============================================================================
 // Valori di default (prima di AUTO-DETECT GAIN/RES)
-#define LTR390_GAIN_ID_DEFAULT   2       // 6x — Indoor normale
-#define LTR390_RES_IT_ID_DEFAULT 1       // 200ms / ~19bit
+#define LTR390_GAIN_ID_DEFAULT   0       // 1x: fondo scala 157.000 lx, serve per il sole pieno (6x si ferma a 26.000)
+#define LTR390_RES_IT_ID_DEFAULT 0       // 400ms / 20bit
 #define LTR390_MEAS_RATE          0x00   // 100ms tra misure continuous (default datasheet)
 #define LTR390_SAMPLE_MS          200    // Lettura FW ogni 200ms (allineata a integrazione HW)
-#define LTR390_UVI_SENSITIVITY    2300.0f // datasheet @18x 100ms (noi normalizziamo)
+#define LTR390_UVI_SENSITIVITY    2300.0f // datasheet @18x 20bit/400ms (noi normalizziamo)
 // Variabili runtime: sovrascrivibili da auto-detect
 static uint8_t g_ltr390_gain_id    = LTR390_GAIN_ID_DEFAULT;
 static uint8_t g_ltr390_res_it_id  = LTR390_RES_IT_ID_DEFAULT;
@@ -567,15 +566,15 @@ static uint32_t    g_net_fallbackLastPollMs = 0;
 // Availability heartbeat: MQTT_ONLINE_REFRESH_MS invariato (30 s)
 
 // --- On-Change Dead-band (soglie semantiche |Δ| < soglia = skip publish) ---
-#define THRESH_TEMP_C         0.20f   // °C
-#define THRESH_RH_PCT         1.0f    // %RH
-#define THRESH_PRESSURE_HPA   0.20f   // hPa
+#define THRESH_TEMP_C         0.10f   // °C
+#define THRESH_RH_PCT         0.5f    // %RH
+#define THRESH_PRESSURE_HPA   0.10f   // hPa
 #define THRESH_WIND_MS        0.001f  // m/s  (risoluzione sensore Hall 1µs periodo ≈ 0.001 m/s)
 #define THRESH_WIND_KMH       (THRESH_WIND_MS * 3.6f)
 #define THRESH_WIND_KN        (THRESH_WIND_MS * 1.9438445f)
 #define THRESH_HEADING_DEG    2.0f    // gradi
 #define THRESH_LUX_PCT        5.0f    // % variazione lux
-#define THRESH_UVI            0.20f   // UVI
+#define THRESH_UVI            0.10f   // UVI
 #define THRESH_ALT_M          0.5f    // m altitudine barometrica
 #define THRESH_VPD_KPA        0.05f   // kPa
 #define THRESH_RAIN_MM        0.01f   // mm (1 tick ≈ 1.6mm → passa sempre)
@@ -900,9 +899,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
               <option value="2">18-bit / 100ms</option>
               <option value="3">17-bit / 50ms</option>
               <option value="4">16-bit / 25ms</option>
-              <option value="5">16-bit / 25ms</option>
-              <option value="6">17-bit / 50ms</option>
-              <option value="7">18-bit / 100ms</option>
+              <option value="5">13-bit / 12,5ms</option>
             </select></div>
           <div class="f"><label>Window Factor (vetro ≥1.0)</label>
             <input id="cf-wf" type="number" step="0.01" min="1" max="10" value="1"></div>
@@ -1153,7 +1150,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
     ["rain-evmm","row","Pioggia Oggi","mm","azzerata automaticamente a mezzanotte"],
     ["rain-totmm","row","Pioggia Totale","mm","persistita in EEPROM; reset manuale via MQTT o pagina"],
     ["rain-rate","row","Intensità Rain Rate","mm/h","istantanea inter-tick (no EMA)"],
-    ["rain-class","row","Classe Intensità WMO","","Assente/Leggera/Mod./Forte"],
+    ["rain-class","row","Classe Intensità WMO","","Assente/Leggera/Mod./Forte/Violenta"],
     ["rain-age","row","Ultimo tick","s","età ultima inversione"],
     ["rain-mmtick","row","mm per tick calibrato","mm","imb/massa × K"],
     ["cat-sys","cat","STATO SISTEMA"],
@@ -1207,8 +1204,8 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
   let sHdg=null,sWind=null,sBmeT=null,sBmeP=null,sBmeH=null,sRaw=null,sHallUs=null,sLtrLux=null,sLtrUvi=null,sLtrCh0=null,sLtrUvRaw=null;
   let sShtT=null,sShtRh=null;
   let sRainTicks=null;
-  function frostPointC(tc,rh){const a=21.8745584,b=265.5;const tf=tc<0?tc:0;const alpha=a*tf/(b+tf)+Math.log(clamp(rh,.01,100)/100);return(b*alpha)/(a-alpha)}
-  function wetBulbStullC(tc,rh,p_hpa){const T=cToF(tc),R=clamp(rh,0,100),P=Number.isFinite(p_hpa)&&p_hpa>500?p_hpa:P0_SEALEVEL_HPA;const pPsi=P*0.0145037738;const wbF=T*Math.atan(0.151977*Math.sqrt(R+8.313659))+Math.atan(T+R)-Math.atan(R-1.676331)+0.00391838*Math.pow(R,1.5)*Math.atan(0.023101*R)-4.686035;const wbC0=(wbF-32)*5/9;const pCorr=Math.min(1.2,Math.max(0.9,P/P0_SEALEVEL_HPA));return wbC0*pCorr+(pPsi-14.7)*0.025}
+  function frostPointC(tc,rh){const x=17.67*tc/(tc+243.5)+Math.log(clamp(rh,.01,100)/100);return 272.62*x/(22.46-x)}
+  function wetBulbStullC(tc,rh){const R=clamp(rh,0,100);return Math.min(tc,tc*Math.atan(0.151977*Math.sqrt(R+8.313659))+Math.atan(tc+R)-Math.atan(R-1.676331)+0.00391838*Math.pow(R,1.5)*Math.atan(0.023101*R)-4.686035)}
   function vaporPressureDeficitKPa(tc,rh){const es=6.112*Math.exp(17.67*tc/(tc+243.5));const ea=es*(clamp(rh,0,100)/100);return(es-ea)/10}
   let CFG = null;
   let g_cfgLoaded = false;
@@ -1348,9 +1345,9 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
     if(rRateFinite){
       const rr=r.rain_r;
       rrTxt=rr.toFixed(2);
-      if(rr<2){rrCls="ok";rrClassWmo="Leggera"}
-      else if(rr<=8){rrCls="warn";rrClassWmo="Moderata"}
-      else{rrCls="bad";rrClassWmo="Forte"}
+      if(rr<2.5){rrCls="ok";rrClassWmo="Leggera"}
+      else if(rr<10){rrCls="warn";rrClassWmo="Moderata"}
+      else{rrCls="bad";rrClassWmo=rr<50?"Forte":"Violenta"}
       if(rr<0.05){rrClassWmo="Assente";rrCls=""}
     }
     setv("rain-rate",rRateFinite?(rrTxt+" mm/h"):"—",rrCls);
@@ -1658,7 +1655,7 @@ static const char INDEX_HTML[] PROGMEM = R"rawliteral(
     const alt=parseFloat($("cf-alt").value);if(!(alt>=-500&&alt<=9000)){$("cf-alt").classList.add("invalid");ok=false}else $("cf-alt").classList.remove("invalid");
     const sea=parseFloat($("cf-sea").value);if(!(sea>=870&&sea<=1085)){$("cf-sea").classList.add("invalid");ok=false}else $("cf-sea").classList.remove("invalid");
     const gain=parseInt($("cf-gain").value,10);if(!(gain>=0&&gain<=4)){$("cf-gain").classList.add("invalid");ok=false}else $("cf-gain").classList.remove("invalid");
-    const res=parseInt($("cf-res").value,10);if(!(res>=0&&res<=7)){$("cf-res").classList.add("invalid");ok=false}else $("cf-res").classList.remove("invalid");
+    const res=parseInt($("cf-res").value,10);if(!(res>=0&&res<=5)){$("cf-res").classList.add("invalid");ok=false}else $("cf-res").classList.remove("invalid");
     const wf=parseFloat($("cf-wf").value);if(!(wf>=1&&wf<=10)){$("cf-wf").classList.add("invalid");ok=false}else $("cf-wf").classList.remove("invalid");
     const mag=parseInt($("cf-mag").value,10);if(!(mag>=1&&mag<=32)){$("cf-mag").classList.add("invalid");ok=false}else $("cf-mag").classList.remove("invalid");
     const ra=parseFloat($("cf-r").value);if(!(ra>=0.01&&ra<=1)){$("cf-r").classList.add("invalid");ok=false}else $("cf-r").classList.remove("invalid");
@@ -2101,8 +2098,8 @@ static void config_setDefaults(Config_t* c) {
     cfg_setAs5600MagMin(c, (uint16_t)AS5600_MAG_MIN_DEF);
     c->bme280_altitude_ref_m = DEFAULT_BME_ALTITUDE_M;
     c->bme280_sealevel_hpa   = DEFAULT_BME_SEALEVEL_HPA;
-    c->ltr390_gain_id        = 2;
-    c->ltr390_res_it_id      = 1;
+    c->ltr390_gain_id        = LTR390_GAIN_ID_DEFAULT;
+    c->ltr390_res_it_id      = LTR390_RES_IT_ID_DEFAULT;
     c->ltr390_window_factor  = 1.0f;
     c->hall_magnets_per_rev  = 4;
     c->hall_anemo_radius_m   = 0.100f;
@@ -2179,7 +2176,7 @@ static bool config_sanitize(Config_t* c) {
     clampF(c->bme280_altitude_ref_m, -500.0f, 9000.0f);
     clampF(c->bme280_sealevel_hpa,   870.0f,   1085.0f);
     clampU8(c->ltr390_gain_id, 0, 4);
-    clampU8(c->ltr390_res_it_id, 0, 7);
+    clampU8(c->ltr390_res_it_id, 0, 5);
     clampF(c->ltr390_window_factor, 1.0f, 10.0f);
     clampU8(c->hall_magnets_per_rev, 1, 32);
     clampF(c->hall_anemo_radius_m, 0.01f, 1.0f);
@@ -3476,12 +3473,11 @@ static float humidexOf(float tc, float rh)
 static float frostPointC(float tc, float rh)
 {
     if (!isfinite(tc) || !isfinite(rh)) return NAN;
-    const float a = 21.8745584f, b = 265.5f;
     if (rh < 0.01f) rh = 0.01f;
     if (rh > 100.0f) rh = 100.0f;
-    float tf = (tc < 0.0f) ? tc : 0.0f;
-    float alpha = a * tf / (b + tf) + logf(rh / 100.0f);
-    return (b * alpha) / (a - alpha);
+    // vapore reale (saturazione sull'acqua: cosi' misura l'SHT31), poi inversione Magnus sul ghiaccio
+    float x = 17.67f * tc / (tc + 243.5f) + logf(rh / 100.0f);
+    return 272.62f * x / (22.46f - x);
 }
 
 static float wetBulbStullC(float tc, float rh, float p_hpa)
@@ -3490,10 +3486,8 @@ static float wetBulbStullC(float tc, float rh, float p_hpa)
     float rhClamped = rh;
     if (rhClamped < 0.0f)  rhClamped = 0.0f;
     if (rhClamped > 100.0f) rhClamped = 100.0f;
-    if (!isfinite(p_hpa) || p_hpa < 100.0f || p_hpa > 2000.0f) p_hpa = 1013.25f;
-    float RHp = rhClamped * (p_hpa / 1013.25f);
-    if (RHp < 0.0f) RHp = 0.0f;
-    if (RHp > 100.0f) RHp = 100.0f;
+    (void)p_hpa;               // Stull (2011) usa solo T in gradi C e RH vera
+    float RHp = rhClamped;
     float T  = tc;
     float Rs = sqrtf(RHp + 8.313659f);
     float at1 = atanf(0.151977f * Rs);
@@ -3541,9 +3535,10 @@ static float rainCalcMmPerTick(float dia_mm, float mass_g, float K)
 static const char* rainClassWmoStr(float mm_h)
 {
     if (!isfinite(mm_h) || mm_h < 0.05f) return "Assente";
-    if (mm_h < 2.0f)  return "Leggera";
-    if (mm_h <= 8.0f) return "Moderata";
-    return "Forte";
+    if (mm_h < 2.5f)  return "Leggera";      // soglie WMO-No. 8
+    if (mm_h < 10.0f) return "Moderata";
+    if (mm_h < 50.0f) return "Forte";
+    return "Violenta";
 }
 
 // ============================================================================
@@ -3799,9 +3794,7 @@ static float ltr390_integMs(uint8_t resId)
         case 2: return 100.0f;
         case 3: return 50.0f;
         case 4: return 25.0f;
-        case 5: return 25.0f; // ridondante datasheet
-        case 6: return 50.0f;
-        case 7: return 100.0f;
+        case 5: return 12.5f; // 13 bit; 6 e 7 riservati (datasheet 6.2)
         default: return NAN;
     }
 }
@@ -3826,13 +3819,13 @@ static float ltr390_calcLux(uint32_t als_raw, float gain, float integMs)
     return lux;
 }
 
-// Formula UV Index: normalizza UV_raw al riferimento 18x gain / 100ms.
-// UVI_rif 18x/100ms = UV_raw / 2300  →  UVI = (UV_raw * (18/gain) * (100/integ)) / 2300
+// Formula UV Index (datasheet LTR-390UV, come ESPHome): 2300 conteggi/UVI a 18x e 20 bit = 400ms
+//   UVI = (UV_raw * (18/gain) * (400/integ)) / 2300
 static float ltr390_calcUVI(uint32_t uvRaw, float gain, float integMs)
 {
     if (!isfinite(gain) || !isfinite(integMs) || gain <= 0.0f || integMs <= 0.0f) return NAN;
     float raw = (float)uvRaw;
-    float norm = raw * (18.0f / gain) * (100.0f / integMs);
+    float norm = raw * (18.0f / gain) * (400.0f / integMs);
     float uvi = norm / LTR390_UVI_SENSITIVITY;
     if (!isfinite(uvi)) return 0.0f;
     if (uvi < 0.0f) uvi = 0.0f;
@@ -3842,21 +3835,21 @@ static float ltr390_calcUVI(uint32_t uvRaw, float gain, float integMs)
 static const char* ltr390_uvLevelStr(float uvi)
 {
     if (!isfinite(uvi)) return "";
-    if (uvi < 3.0f)  return "Low";
-    if (uvi < 6.0f)  return "Moderate";
-    if (uvi < 8.0f)  return "High";
-    if (uvi < 11.0f) return "Very High";
-    return "Extreme";
+    if (uvi < 3.0f)  return "Basso";
+    if (uvi < 6.0f)  return "Moderato";
+    if (uvi < 8.0f)  return "Alto";
+    if (uvi < 11.0f) return "Molto alto";
+    return "Estremo";
 }
 
 static const char* ltr390_lightClassStr(float lux)
 {
     if (!isfinite(lux)) return "";
-    if (lux < 10.0f)     return "Dark";
-    if (lux < 200.0f)    return "Dim";
-    if (lux < 1000.0f)   return "Normal";
-    if (lux < 10000.0f)  return "Bright";
-    return "Very Bright";
+    if (lux < 10.0f)     return "Buio";
+    if (lux < 200.0f)    return "Penombra";
+    if (lux < 1000.0f)   return "Normale";
+    if (lux < 10000.0f)  return "Luminoso";
+    return "Molto luminoso";
 }
 
 static const char* ltr390_gainStr(uint8_t gainId)
@@ -3872,7 +3865,7 @@ static const char* ltr390_resStr(uint8_t resId)
 {
     static const char PROGMEM tbl[8][16] = {
         "20bit/400ms", "19bit/200ms", "18bit/100ms", "17bit/50ms",
-        "16bit/25ms",  "16bit/25ms",  "17bit/50ms",  "18bit/100ms"
+        "16bit/25ms",  "13bit/12.5ms", "riservato",  "riservato"
     };
     static char buf[18];
     strcpy_P(buf, tbl[resId & 0x07]);
@@ -4640,7 +4633,7 @@ static void config_applyRuntimeFromWeb(void)
         uint8_t gid = g_config.ltr390_gain_id;
         uint8_t rid = g_config.ltr390_res_it_id;
         if (gid > 4) gid = LTR390_GAIN_ID_DEFAULT;
-        if (rid > 7) rid = LTR390_RES_IT_ID_DEFAULT;
+        if (rid > 5) rid = LTR390_RES_IT_ID_DEFAULT;
         if (g_ltr390_gain_id != gid || g_ltr390_res_it_id != rid) {
             g_ltr390_gain_id = gid;
             g_ltr390_res_it_id = rid;
@@ -4743,7 +4736,6 @@ static uint32_t ltr390_readReg20(uint8_t regLsb)
 
 // Forward declarations
 static bool ltr390_setMode(uint8_t wantMode, bool strictReadback = true);
-static void ltr390_autoDetectActiveMode(void);
 static void ltr390_strongRecovery(void);
 
 static void ltr390_applyConfig(void)
@@ -4847,11 +4839,6 @@ static bool ltr390_init(void)
       Serial.println();
     }
     ltr390_applyConfig();
-    // --- AUTO-DETECT modalità MAIN_CTRL attiva funzionante ---
-    // Prova 0x02,0x06,0x0A,0x0E e salva la prima che produce ALS_DRDY in 2s.
-    // Sovrascrive g_ltr390_mode_als_active e g_ltr390_mode_uvs_active.
-    ltr390_autoDetectActiveMode();
-    // Dopo auto-detect: forza als_mode non strict (per chip con read-back fallato)
     (void)ltr390_setMode(g_ltr390_mode_als_active, /*strictReadback=*/false);
     g_ltr390_state = LTR390_ST_WAIT_ALS_DRDY;
     g_ltr390_state_ts = millis();
@@ -4911,67 +4898,6 @@ static bool ltr390_setMode(uint8_t wantMode, bool strictReadback)
     }
     g_ltr390_wv_fail++;
     return false;
-}
-
-// ============================================================================
-// AUTO-DETECT ACTIVE MODE: prova TUTTE le 4 combinazioni MAIN_CTRL attivo,
-// salva la prima che produce ALS_DRDY in 2s. Nessuna assunzione su chip/clone.
-// ============================================================================
-static void ltr390_autoDetectActiveMode(void)
-{
-    // 4 possibili pattern MAIN_CTRL attivo (bit1 sempre 1; bit2 e bit3 variabili)
-    // bit1=1(enable), bit2=reserved latch, bit3=UVS_Mode. Per ALS testiamo bit3=0.
-    const uint8_t als_candidates[4] = {0x02, 0x06, 0x0A, 0x0E};  // bit3=0
-    uint8_t best_als = 0xFF;
-    Serial.println(F("[LTR390 AUTO-DETECT] Mode scan: ALS candidates 0x02,0x06,0x0A,0x0E"));
-    for (uint8_t i = 0; i < 4; i++) {
-        uint8_t want = als_candidates[i];
-        // Clear DRDY
-        (void)ltr390_readReg20(LTR390_REG_ALS_DATA_LSB);
-        (void)ltr390_readReg20(LTR390_REG_UVS_DATA_LSB);
-        // Write: NON strict readback (chi ha readback buggato può comunque produrre DRDY)
-        (void)ltr390_writeReg8(LTR390_REG_MAIN_CTRL, want);
-        delay(5);
-        unsigned long ts = millis();
-        bool drdy = false;
-        uint8_t st = 0;
-        // Poll 2s attesa DRDY
-        while (millis() - ts < 2000) {
-            if (ltr390_readReg8(LTR390_REG_MAIN_STATUS, &st) == 0 && (st & LTR390_ST_ALS_DRDY)) {
-                uint32_t als = ltr390_readReg20(LTR390_REG_ALS_DATA_LSB);
-                Serial.print(F("[LTR390 AUTO-DETECT] cand=0x"));
-                Serial.print(want, HEX);
-                Serial.print(F(" DRDY! MAIN_STATUS=0x"));
-                Serial.print(st, HEX);
-                Serial.print(F(" als_raw=")); Serial.println(als);
-                // 0 è consentito in dark; se DRDY matcha comunque OK.
-                drdy = true;
-                best_als = want;
-                break;
-            }
-            delay(10);
-        }
-        (void)ltr390_writeReg8(LTR390_REG_MAIN_CTRL, LTR390_MODE_STANDBY);
-        delay(2);
-        if (drdy) {
-            g_ltr390_mode_als_active = best_als;
-            // UVS corrispondente = stessi bit (con eventuale bit2) + bit3=1 UVS_Mode
-            g_ltr390_mode_uvs_active = (uint8_t)(best_als | 0x08);
-            Serial.print(F("[LTR390 AUTO-DETECT] SELECTED als_mode=0x"));
-            Serial.print(g_ltr390_mode_als_active, HEX);
-            Serial.print(F(" uvs_mode=0x"));
-            Serial.println(g_ltr390_mode_uvs_active, HEX);
-            return;
-        }
-        Serial.print(F("[LTR390 AUTO-DETECT] cand=0x"));
-        Serial.print(want, HEX);
-        Serial.println(F(" → no DRDY in 2s"));
-    }
-    // Nessuna modalità: mantieni default 0x06/0x0E e logga warning
-    Serial.print(F("[LTR390 AUTO-DETECT] NESSUNO DRDY! fallback default als=0x"));
-    Serial.print(g_ltr390_mode_als_active, HEX);
-    Serial.print(F(" uvs=0x"));
-    Serial.println(g_ltr390_mode_uvs_active, HEX);
 }
 
 // ============================================================================
@@ -5075,8 +5001,6 @@ static void ICACHE_FLASH_ATTR ltr390_poll(void)
         case 3: timeout_ms =  50 + 15; break;
         case 4: timeout_ms =  25 + 10; break;
         case 5: timeout_ms =  25 + 10; break;
-        case 6: timeout_ms =  50 + 15; break;
-        case 7: timeout_ms = 100 + 25; break;
         default: timeout_ms = 250; break;
     }
     // [FIX 20B/C] Continuous mode NO standby cycling tra ALS e UVS:
@@ -5095,9 +5019,10 @@ static void ICACHE_FLASH_ATTR ltr390_poll(void)
             break;
 
         case LTR390_ST_WAIT_ALS_DRDY: {
-            bool drdy = (ltr390_readReg8(LTR390_REG_MAIN_STATUS, &st) == 0 && (st & LTR390_ST_ALS_DRDY));
             unsigned long state_age = now - g_ltr390_state_ts;
-            if ((!drdy) && (now - g_ltr390_forced_read_als_ts >= LTR390_FORCED_READ_MS)) {
+            if (state_age < timeout_ms) break;   // misura non finita: il registro darebbe 0 o il dato vecchio
+            bool drdy = (ltr390_readReg8(LTR390_REG_MAIN_STATUS, &st) == 0 && (st & LTR390_ST_ALS_DRDY));  // leggerlo lo azzera
+            if ((!drdy) && state_age >= timeout_ms + LTR390_FORCED_READ_MS) {
                 uint32_t v = ltr390_readReg20(LTR390_REG_ALS_DATA_LSB);
                 bool integ_pass = (state_age >= timeout_ms);
                 bool val_ok     = (v != g_ltr390_last_als) || (v != 0) || integ_pass;
@@ -5178,9 +5103,10 @@ static void ICACHE_FLASH_ATTR ltr390_poll(void)
             break;
 
         case LTR390_ST_WAIT_UVS_DRDY: {
-            bool drdy = (ltr390_readReg8(LTR390_REG_MAIN_STATUS, &st) == 0 && (st & LTR390_ST_UVS_DRDY));
             unsigned long state_age = now - g_ltr390_state_ts;
-            if ((!drdy) && (now - g_ltr390_forced_read_uvs_ts >= LTR390_FORCED_READ_MS)) {
+            if (state_age < timeout_ms) break;   // misura non finita: il registro darebbe 0 o il dato vecchio
+            bool drdy = (ltr390_readReg8(LTR390_REG_MAIN_STATUS, &st) == 0 && (st & LTR390_ST_UVS_DRDY));  // leggerlo lo azzera
+            if ((!drdy) && state_age >= timeout_ms + LTR390_FORCED_READ_MS) {
                 uint32_t v = ltr390_readReg20(LTR390_REG_UVS_DATA_LSB);
                 bool integ_pass = (state_age >= timeout_ms);
                 bool val_ok     = (v != g_ltr390_last_uv) || (v != 0) || integ_pass;
@@ -6176,7 +6102,12 @@ static void handleApiI2cDiag(void) {
     s += F(",\"ltr390\":{\"err\":"); s += e; s += F(",\"part_id\":"); s += b[0];
     s += F(",\"main_ctrl\":"); s += b[1]; s += F(",\"main_status\":"); s += b[2];
     s += F(",\"ok_flag\":"); s += (int)g_ltr390_ok; s += F(",\"als_cnt\":"); s += g_ltr390_als_cnt;
-    s += F(",\"recov\":"); s += g_ltr390_recovery_count; s += '}';
+    s += F(",\"recov\":"); s += g_ltr390_recovery_count;
+    uint8_t rgr[2] = {0xFF, 0xFF};
+    (void)diag_readReg(LTR390_ADDR, LTR390_REG_MEAS_RATE, &rgr[0], 1);
+    (void)diag_readReg(LTR390_ADDR, LTR390_REG_GAIN, &rgr[1], 1);
+    s += F(",\"meas_rate\":"); s += rgr[0]; s += F(",\"gain\":"); s += rgr[1];
+    s += F(",\"als_raw\":"); s += g_ltr390_last_als; s += F(",\"uv_raw\":"); s += g_ltr390_last_uv; s += '}';
     // AS5600: STATUS(0x0B) RAW(0x0C..0D) AGC(0x1A) MAGNITUDE(0x1B..1C)
     uint8_t st = 0, agc = 0, raw[2] = {0,0}, mag[2] = {0,0};
     e = diag_readReg(AS5600_ADDR, 0x0B, &st, 1);
@@ -6583,14 +6514,20 @@ static LastPublishedValues s_lastPub = {
     .u_system_mqtt_reconnect_count = UINT32_MAX,
 };
 
+// Tornato a zero: si pubblica sempre, anche sotto soglia, altrimenti in HA resta fermo a 0,0x
+static inline bool reachedZero(float oldV, float newV) {
+    return fabsf(newV) < 0.005f && fabsf(oldV) >= 0.005f;
+}
 static inline bool changedFloat(float oldV, float newV, float thresh) {
     if (!isfinite(newV)) return false;
     if (!isfinite(oldV)) return true;
+    if (reachedZero(oldV, newV)) return true;
     return fabsf(newV - oldV) >= thresh;
 }
 static inline bool changedPctFloat(float oldV, float newV, float pctThresh) {
     if (!isfinite(newV)) return false;
     if (!isfinite(oldV)) return true;
+    if (reachedZero(oldV, newV)) return true;
     if (oldV == 0.0f) return (fabsf(newV) > 0.0001f);
     return (fabsf(newV - oldV) / fabsf(oldV)) * 100.0f >= pctThresh;
 }
@@ -6674,7 +6611,7 @@ static void mqttPublishGrpB(bool force) {
     if (isfinite(g_snap_sht31_fp) && (force || changedFloat(s_lastPub.f_sht31_fp, g_snap_sht31_fp, THRESH_TEMP_C))) { mqttPublishScalar("sht31_frost_point_c", g_snap_sht31_fp, 2); s_lastPub.f_sht31_fp = g_snap_sht31_fp; }
     if (isfinite(g_snap_sht31_wb) && (force || changedFloat(s_lastPub.f_sht31_wb, g_snap_sht31_wb, THRESH_TEMP_C))) { mqttPublishScalar("sht31_wet_bulb_c", g_snap_sht31_wb, 2); s_lastPub.f_sht31_wb = g_snap_sht31_wb; }
     if (isfinite(g_snap_sht31_vpd) && (force || changedFloat(s_lastPub.f_sht31_vpd, g_snap_sht31_vpd, THRESH_VPD_KPA))) { mqttPublishScalar("sht31_vpd_kpa", g_snap_sht31_vpd, 3); s_lastPub.f_sht31_vpd = g_snap_sht31_vpd; }
-    if (isfinite(g_snap_sht31_ah) && (force || changedFloat(s_lastPub.f_sht31_ah, g_snap_sht31_ah, 0.2f))) { mqttPublishScalar("sht31_humidity_absolute", g_snap_sht31_ah, 3); s_lastPub.f_sht31_ah = g_snap_sht31_ah; }
+    if (isfinite(g_snap_sht31_ah) && (force || changedFloat(s_lastPub.f_sht31_ah, g_snap_sht31_ah, 0.1f))) { mqttPublishScalar("sht31_humidity_absolute", g_snap_sht31_ah, 3); s_lastPub.f_sht31_ah = g_snap_sht31_ah; }
     if (isfinite(g_snap_sht31_hi) && (force || changedFloat(s_lastPub.f_sht31_hi, g_snap_sht31_hi, THRESH_TEMP_C))) { mqttPublishScalar("sht31_heat_index_c", g_snap_sht31_hi, 2); s_lastPub.f_sht31_hi = g_snap_sht31_hi; }
     if (isfinite(g_snap_sht31_hx) && (force || changedFloat(s_lastPub.f_sht31_hx, g_snap_sht31_hx, THRESH_TEMP_C))) { mqttPublishScalar("sht31_humidex", g_snap_sht31_hx, 2); s_lastPub.f_sht31_hx = g_snap_sht31_hx; }
 
@@ -6773,7 +6710,11 @@ static void mqttPublishGrpC(bool force) {
     }
 
     // --- Pioggia: età ultimo tick ---
-    if (force || changedU32(s_lastPub.u_rain_last_age_s, g_snap_rain_last_age_s)) {
+    //   nessuno scatto dall'avvio = eta' sconosciuta (prima usciva 0, come se piovesse ora); passo di 60 s
+    if (g_rain_last_ms == 0) {
+        if (force) mqttPublishScalarStr("rain_last_tick_age_s", "None");
+    } else if (force || s_lastPub.u_rain_last_age_s == UINT32_MAX || g_snap_rain_last_age_s < s_lastPub.u_rain_last_age_s ||
+               g_snap_rain_last_age_s - s_lastPub.u_rain_last_age_s >= 60u) {
         mqttPublishU32("rain_last_tick_age_s", g_snap_rain_last_age_s); s_lastPub.u_rain_last_age_s = g_snap_rain_last_age_s;
     }
 
@@ -6802,9 +6743,9 @@ static void mqttPublishGrpC(bool force) {
         mqttPublishScalarStr("wifi_ip_address", ipStr.c_str());
         strncpy(s_lastPub.s_wifi_ip_address, ipStr.c_str(), sizeof(s_lastPub.s_wifi_ip_address)-1);
     }
-    // M2 Uptime (ogni 10s on-change sempre per totalizzatore monotono)
+    // M2 Uptime (ogni 60s: ogni 10s riempiva lo storico di Home Assistant)
     uint32_t uptime_s = (uint32_t)(millis() / 1000UL);
-    if (force || changedU32(s_lastPub.u_system_uptime_s, uptime_s)) {
+    if (force || s_lastPub.u_system_uptime_s == UINT32_MAX || uptime_s - s_lastPub.u_system_uptime_s >= 60u) {
         mqttPublishU32("system_uptime_s", uptime_s);
         s_lastPub.u_system_uptime_s = uptime_s;
     }
@@ -7057,7 +6998,7 @@ void setup()
         uint8_t gid = g_config.ltr390_gain_id;
         uint8_t rid = g_config.ltr390_res_it_id;
         if (gid > 4) gid = LTR390_GAIN_ID_DEFAULT;
-        if (rid > 7) rid = LTR390_RES_IT_ID_DEFAULT;
+        if (rid > 5) rid = LTR390_RES_IT_ID_DEFAULT;
         g_ltr390_gain_id = gid;
         g_ltr390_res_it_id = rid;
     }
@@ -7670,11 +7611,15 @@ void loop()
                 if (r == 0 &&
                     isfinite(st) && st > -50.0f && st < 150.0f &&
                     isfinite(srh) && srh >= -5.0f && srh <= 105.0f) {
-                    last_sht31_t  = st;
-                    last_sht31_rh = srh;
+                    // col riscaldatore acceso (o appena spento) la misura e' falsata: si tiene l'ultima buona
+                    if (g_sht31_heater_state == SHT31_HTR_OFF || !isfinite(last_sht31_t)) {
+                        last_sht31_t  = st;
+                        last_sht31_rh = srh;
+                    }
+                    sht31_heater_fsm_step(srh);
+                } else {
+                    sht31_heater_fsm_step(NAN);   // misura non valida: avanzano solo i tempi
                 }
-                // Heater FSM anti-ciclismo (sempre, anche se misura non valida mantiene stato)
-                sht31_heater_fsm_step(last_sht31_rh);
             }
             // --- Calcoli indici derivati SHT31 (solo 1 Hz, NON 20 Hz nel loop master) ---
             const bool s_ok = g_sht31_ok &&
@@ -8247,7 +8192,11 @@ void loop()
         // Gruppo B (ambientali: 5s / 0.2Hz)
         if (frc || (now - lastMqttGrpBMs >= (unsigned long)MQTT_GRP_B_PERIOD_MS)) {
             lastMqttGrpBMs = now;
-            mqttPublishGrpB(frc);
+            // ogni minuto (12 giri da 5 s) tutto anche sotto soglia: niente valori fermi sull'ultima cifra
+            static uint8_t giriB = 0;
+            const bool tutto = frc || ++giriB >= 12;
+            if (tutto) giriB = 0;
+            mqttPublishGrpB(tutto);
             anyPublished = true;
         }
         // Gruppo C (diagnostica: 10s / 0.1Hz)
