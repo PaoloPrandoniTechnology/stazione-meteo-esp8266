@@ -3179,6 +3179,7 @@ static bool netStartSTAWithRetries(const char* ssid, const char* pass) {
 
 static void netFallbackPollRetry(void) {
     if (WiFi.status() == WL_CONNECTED) {
+        if (WiFi.getMode() & WIFI_AP) WiFi.softAPdisconnect(true);   // tornato il Wi-Fi di casa: via la rete di configurazione
         g_net_fallback_mode = false;
         return;
     }
@@ -3192,7 +3193,14 @@ static void netFallbackPollRetry(void) {
     }
     // 1 singolo tentativo soft (senza radio power-cycle per non disturbare AP)
     WiFi.setAutoReconnect(true);
-    if (WiFi.getMode() & WIFI_STA) WiFi.reconnect();
+    if (WiFi.getMode() & WIFI_STA) {
+        WiFi.reconnect();
+    } else if (WiFi.softAPgetStationNum() == 0) {
+        // Dopo un blackout la scheda parte prima del router e resta in solo-AP: riprova anche da lì,
+        // ma non mentre qualcuno la sta configurando (la ricerca del canale lo scollegherebbe).
+        WiFi.mode(WIFI_AP_STA);
+        WiFi.begin(g_config.wifi_ssid, g_config.wifi_password);
+    }
 }
 
 static void netStartSTAorAP(void) {
