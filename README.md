@@ -352,6 +352,7 @@ Se dopo 3 minuti la stazione non torna online, riprogrammala via cavo USB.
 |---|---|
 | [`domotica-casa`](https://github.com/PaoloPrandoniTechnology/domotica-casa) (privata) | la domotica di casa in cui gira questa stazione: Home Assistant via MQTT, storico in InfluxDB e Grafana, plance e automazioni |
 | [`nodemcu-sht31-temperatura-umidita`](https://github.com/PaoloPrandoniTechnology/nodemcu-sht31-temperatura-umidita) | firmware gemello per i sensori di temperatura e umidità delle stanze |
+| [`orologio-t-watch`](https://github.com/PaoloPrandoniTechnology/orologio-t-watch) | orologio da polso che mostra temperatura, umidità, pressione e pioggia della stazione |
 
 Se cambi i nomi delle entità o i topic MQTT, aggiorna anche plance, automazioni e cruscotti in `domotica-casa`.
 
